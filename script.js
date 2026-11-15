@@ -1146,6 +1146,19 @@ function setupMobileTabs() {
         });
     }
 
+    const cookingModeBtn = document.getElementById('cooking-mode-btn');
+    if (cookingModeBtn) {
+        cookingModeBtn.addEventListener('click', toggleCookingMode);
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && cookingModeActive && !wakeLockSentinel) {
+            acquireWakeLock().then(() => updateCookingModeButton());
+        }
+    });
+    window.addEventListener('pagehide', () => {
+        if (wakeLockSentinel) wakeLockSentinel.release();
+    });
+
 // Permettre le drop
 function allowDrop(ev) {
     ev.preventDefault();
@@ -1932,6 +1945,10 @@ function renderIngredientsPreview() {
 function closeModal(modal) {
     modal.classList.remove('active');
     
+    if (modal.id === 'view-recipe-modal') {
+        releaseWakeLock();
+    }
+    
     const form = document.getElementById('recipe-form');
     if (form) {
         form.reset();
@@ -2174,6 +2191,74 @@ function pluralizeUnit(unit, qty) {
     if (/^(g|kg|mg|ml|cl|dl|l|oz|lb|noix)$/i.test(unit)) return unit;
     if (!/s$/i.test(unit) && /^[a-zéèà]+$/i.test(unit)) return unit + 's';
     return unit;
+}
+
+let wakeLockSentinel = null;
+let cookingModeActive = false;
+
+function updateCookingModeButton() {
+    const btn = document.getElementById('cooking-mode-btn');
+    if (!btn) return;
+    const on = cookingModeActive && !!wakeLockSentinel;
+    btn.classList.toggle('wake-active', on);
+    btn.textContent = on ? '🔒 Écran allumé' : '🍳 Mode cuisine';
+}
+
+async function acquireWakeLock() {
+    if (!('wakeLock' in navigator)) return false;
+    try {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        wakeLockSentinel.addEventListener('release', onWakeLockRelease);
+        return true;
+    } catch (err) {
+        wakeLockSentinel = null;
+        return false;
+    }
+}
+
+function onWakeLockRelease() {
+    wakeLockSentinel = null;
+    if (cookingModeActive && document.visibilityState === 'visible') {
+        acquireWakeLock().then(() => updateCookingModeButton());
+    }
+    updateCookingModeButton();
+}
+
+async function releaseWakeLock() {
+    cookingModeActive = false;
+    const sentinel = wakeLockSentinel;
+    wakeLockSentinel = null;
+    if (sentinel) {
+        try {
+            await sentinel.release();
+        } catch (err) {}
+    }
+    updateCookingModeButton();
+}
+
+function flashCookingModeButton(message) {
+    const btn = document.getElementById('cooking-mode-btn');
+    if (!btn) return;
+    btn.textContent = message;
+    setTimeout(updateCookingModeButton, 3000);
+}
+
+async function toggleCookingMode() {
+    if (cookingModeActive) {
+        await releaseWakeLock();
+        return;
+    }
+    if (!('wakeLock' in navigator)) {
+        flashCookingModeButton('⚠️ non supporté sur ce navigateur');
+        return;
+    }
+    const ok = await acquireWakeLock();
+    if (ok) {
+        cookingModeActive = true;
+        updateCookingModeButton();
+    } else {
+        flashCookingModeButton('⚠️ verrouillage refusé');
+    }
 }
 
 // Afficher une recette dans la modal de visualisation

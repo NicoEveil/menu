@@ -1146,6 +1146,22 @@ function setupMobileTabs() {
         });
     }
 
+    // Switch Mode Cuisine : garder l'écran allumé via Wake Lock
+    const cookingModeSwitch = document.getElementById('cooking-mode-switch');
+    if (cookingModeSwitch) {
+        cookingModeSwitch.addEventListener('change', () => {
+            setCookingMode(cookingModeSwitch.checked);
+        });
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && cookingModeActive && !wakeLockSentinel) {
+            acquireWakeLock();
+        }
+    });
+    window.addEventListener('pagehide', () => {
+        if (wakeLockSentinel) wakeLockSentinel.release();
+    });
+
 // Permettre le drop
 function allowDrop(ev) {
     ev.preventDefault();
@@ -1932,6 +1948,10 @@ function renderIngredientsPreview() {
 function closeModal(modal) {
     modal.classList.remove('active');
     
+    if (modal.id === 'view-recipe-modal') {
+        releaseWakeLock();
+    }
+    
     const form = document.getElementById('recipe-form');
     if (form) {
         form.reset();
@@ -2176,9 +2196,80 @@ function pluralizeUnit(unit, qty) {
     return unit;
 }
 
+let wakeLockSentinel = null;
+let cookingModeActive = false;
+
+function updateCookingModeSwitch() {
+    const sw = document.getElementById('cooking-mode-switch');
+    const label = document.querySelector('.cooking-mode');
+    if (!sw || !label) return;
+    sw.checked = cookingModeActive;
+    label.classList.toggle('active', cookingModeActive);
+}
+
+async function acquireWakeLock() {
+    if (!('wakeLock' in navigator)) return false;
+    try {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        wakeLockSentinel.addEventListener('release', onWakeLockRelease);
+        return true;
+    } catch (err) {
+        wakeLockSentinel = null;
+        return false;
+    }
+}
+
+function onWakeLockRelease() {
+    wakeLockSentinel = null;
+    if (cookingModeActive && document.visibilityState === 'visible') {
+        acquireWakeLock();
+    }
+}
+
+async function releaseWakeLock() {
+    cookingModeActive = false;
+    const sentinel = wakeLockSentinel;
+    wakeLockSentinel = null;
+    if (sentinel) {
+        try {
+            await sentinel.release();
+        } catch (err) {}
+    }
+    updateCookingModeSwitch();
+}
+
+function flashCookingModeLabel(message) {
+    const label = document.querySelector('.cooking-mode-label');
+    if (!label) return;
+    label.textContent = message;
+    setTimeout(() => {
+        if (label.textContent === message) label.textContent = 'Mode Cuisine';
+    }, 3000);
+}
+
+async function setCookingMode(on) {
+    if (!on) {
+        await releaseWakeLock();
+        return;
+    }
+    if (!('wakeLock' in navigator)) {
+        flashCookingModeLabel('⚠️ non supporté ici');
+        updateCookingModeSwitch();
+        return;
+    }
+    const ok = await acquireWakeLock();
+    if (ok) {
+        cookingModeActive = true;
+    } else {
+        flashCookingModeLabel('⚠️ verrouillage refusé');
+    }
+    updateCookingModeSwitch();
+}
+
 // Afficher une recette dans la modal de visualisation
 function showRecipeDetails(recipeId) {
     window.currentViewedRecipeId = recipeId;
+    releaseWakeLock();
     const recipe = recipes.find(r => r.id === recipeId);
     const modal = document.getElementById('view-recipe-modal');
     

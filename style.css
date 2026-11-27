@@ -969,12 +969,6 @@ header .shopping-list-btn .shopping-list-icon {
     border-color: var(--primary-color);
 }
 
-.btn-cooking-mode.wake-active {
-    background-color: var(--primary-color);
-    border-color: var(--primary-color);
-    color: white;
-}
-
 .btn-close {
     background: none;
     border: none;

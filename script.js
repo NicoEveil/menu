@@ -2243,7 +2243,7 @@ function flashCookingModeLabel(message) {
     if (!label) return;
     label.textContent = message;
     setTimeout(() => {
-        if (label.textContent === message) label.textContent = 'Mode Cuisine';
+        if (label.textContent === message) label.textContent = 'Mode cuisine';
     }, 3000);
 }
 

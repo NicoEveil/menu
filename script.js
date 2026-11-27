@@ -1162,6 +1162,26 @@ function setupMobileTabs() {
         if (wakeLockSentinel) wakeLockSentinel.release();
     });
 
+    // Bouton "retour" système (téléphone/tablette) : ne pas quitter l'app,
+    // fermer la modal ouverte sinon repasser à l'onglet Recettes
+    const mobileTabsQuery = window.matchMedia('(max-width: 1024px)');
+    if (mobileTabsQuery.matches) {
+        history.pushState({ maCuisine: true }, '', window.location.href);
+    }
+    window.addEventListener('popstate', () => {
+        if (!mobileTabsQuery.matches) return;
+        const openModal = document.querySelector('.modal.active');
+        if (openModal) {
+            closeModal(openModal);
+        } else {
+            const activeTab = document.querySelector('.mobile-tab.active');
+            if (activeTab && activeTab.dataset.tab !== 'recipes') {
+                switchToTab('recipes');
+            }
+        }
+        history.pushState({ maCuisine: true }, '', window.location.href);
+    });
+
 // Permettre le drop
 function allowDrop(ev) {
     ev.preventDefault();
